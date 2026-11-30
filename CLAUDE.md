@@ -110,6 +110,13 @@ python3 -m rbsdrradio self-test
   of several, so it stays off until tried on air. The dual watch look uses neither.
 - **The VOR band is not recorded.** Its carrier never stops, so it would push real traffic
   out of the quota, for the same reason as the squelch held open.
+- **A lost dongle is raised as an RB-01 alert**, `POST /alert`, type 5 (2026-11-29). Lost
+  is a selected frequency and no block for `alert.after_s`, never the FAULT state: a dongle
+  that enumerates and delivers nothing passes through LISTENING on every retry, and every
+  retune resets `last_block_at`. `alert.py` holds the pure policy, which the controller
+  owns, and the sender the daemon runs. The 30 s refresh exists for RB-01 restarts and the
+  alert's `TimestampEnd`. It is not a keep-alive: it stops when the dongle returns, and the
+  daemon's own liveness is still TD2.
 - **Interpretation:** "a command like test" was read as command-line tests, so `test-fm`
   and `test-am` are CLI, not bridge commands.
 

@@ -170,6 +170,26 @@ only values that changed, so the repeat reaches no client, and a daemon that los
 leaves its last `sdrradiostatus` on the bridge. A clean stop publishes status 0, but a
 power cut cannot. A keep-alive for all radios is planned: TD2 in [tech-debt.md](tech-debt.md).
 
+### 3.4 A lost dongle is an RB-01 alert
+
+Besides `sdrradiostatus` 1 and fault bit 1, which only the radio screen reads, the daemon
+raises an alert through RB-01's own alert API, so the pilot hears and sees it on any
+page and it goes into the flight log.
+
+| When | Request to `POST /alert` |
+|---|---|
+| A frequency is selected and no samples for 10 s | `{"Type": 5, "Title": "Airband radio lost its SDR: <cause>", "Active": true}`; the answer's `Id` is kept |
+| Still lost, every 30 s | `{"Id": n, "Active": true}`, which moves the alert's end. A 404 (RB-01 restarted) raises it again |
+| Samples flowing for 10 s, the radio switched off, or a clean stop | `{"Id": n, "Active": false}` |
+
+Type 5 is `EVENT_TYPE_SYSTEM_DANGER_SDR`, "Error on the SDR receiver". Lost means no
+samples, not status 1: a dongle that enumerates but delivers nothing alternates between
+status 1, 2 and 3 on every retry and still raises one alert. With no frequency selected
+the dongle is not held, so nothing can be known about it and nothing is raised.
+
+This reports the dongle, not the daemon. A daemon that lost power cannot raise anything:
+see 3.3. No bridge key is involved.
+
 ---
 
 ## 4. Resource rules
@@ -237,6 +257,7 @@ carries every addon's keys, and the daemon does the same.
 
 | Version | Change |
 |---|---|
+| 1.1, 2026-11-29 | A lost dongle raises an RB-01 alert, section 3.4. No bridge key changed |
 | 1.1 | Navaid band 108.000 to 117.950. Dual watch: `sdrradiofreqsecondary`, `sdrradiosecondaryactive`, `sdrradiofreqheard`, fault bits 4 and 5. `sdrradiosnr` measures the carrier, so noise alone reads 0 |
 
 ## 9. Limits
