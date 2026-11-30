@@ -31,6 +31,7 @@ from enum import StrEnum
 
 import numpy as np
 
+from rbsdrradio.alert import SdrLossPolicy
 from rbsdrradio.audio import AudioError, volume_gain
 from rbsdrradio.dsp import AM_AUDIO_HZ, FS_HZ, AmDemod, pcm16
 from rbsdrradio.dualwatch import DualWatch, Step
@@ -89,7 +90,7 @@ def _clamp(value: float, low: int, high: int) -> int:
 class Controller:
     def __init__(self, cfg, sdr, audio, recorder, publisher,
                  clock: Callable[[], float] = time.monotonic,
-                 notify: Callable[[], None] | None = None):
+                 notify: Callable[[], None] | None = None, alerter=None):
         self.cfg = cfg
         self.sdr = sdr
         self.audio = audio
@@ -97,6 +98,9 @@ class Controller:
         self.publisher = publisher
         self.clock = clock
         self.notify = notify
+        self.alerter = alerter
+        self.sdr_loss = SdrLossPolicy(cfg.alert["after_s"])
+        self._sdr_problem = ""
 
         self.state = State.IDLE
         self.reason = "startup"
@@ -214,12 +218,15 @@ class Controller:
     def shutdown(self) -> None:
         self._pending = None
         self._release(State.IDLE, "shutting down")
+        self._sync_alert(self.clock())
 
     # -- samples ------------------------------------------------------------ #
 
     def push(self, iq: np.ndarray, gap: bool = False) -> None:
         """Feed one block. Anything arriving outside a decoding state is dropped,
-        which is what keeps the old channel out of the new one after a retune."""
+        which is what keeps the old channel out of the new one after a retune.
+        Dropped or not, it proves the dongle alive."""
+        self.sdr_loss.sample(self.clock())
         if self.state not in _DECODING:
             return
         if self.watch is not None and not self.watch.streaming:
@@ -241,6 +248,8 @@ class Controller:
 
     def push_dwell(self, iq: np.ndarray, hz: int) -> None:
         """Feed one look. Dropped unless it is the look now expected."""
+        if iq.size:
+            self.sdr_loss.sample(self.clock())
         looking = self.watch.looking if self.watch is not None else None
         if looking is None or hz != looking.freq_hz:
             return
@@ -310,7 +319,20 @@ class Controller:
 
         self._sync_watch(now)
         self._sync_audio()
+        self._sync_alert(now)
         self._report()
+
+    def _sync_alert(self, now: float) -> None:
+        """A selected frequency with no samples is a lost dongle, see `alert.py`."""
+        if self.state is State.FAULT:
+            self._sdr_problem = self.reason
+        wanted = self.state in _TUNED or self.state is State.FAULT
+        lost = self.sdr_loss.update(wanted, now)
+        if self.alerter is not None:
+            problem = self._sdr_problem or "no samples"
+            self.alerter.set(lost, f"Airband radio lost its SDR: {problem}")
+        if not wanted:
+            self._sdr_problem = ""
 
     @property
     def _heard(self) -> Channel:

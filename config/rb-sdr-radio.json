@@ -14,6 +14,12 @@
     "meter_period_s": 0.5,
     "meter_deadband_db": 1.0
   },
+  "alert": {
+    "url": "http://192.168.10.1/alert",
+    "type": 5,
+    "after_s": 10.0,
+    "refresh_s": 30.0
+  },
   "sdr": {
     "device_serial": "",
     "device_index": 0,

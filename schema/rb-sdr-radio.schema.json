@@ -3,7 +3,7 @@
   "title": "RB-SDR-Radio configuration",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "bridge", "publish", "sdr", "radio", "dual", "squelch", "demod", "audio", "record", "log"],
+  "required": ["version", "bridge", "publish", "alert", "sdr", "radio", "dual", "squelch", "demod", "audio", "record", "log"],
   "properties": {
     "$schema": { "type": "string" },
     "version": { "const": "1.0" },
@@ -28,6 +28,17 @@
         "keepalive_s": { "type": "number", "minimum": 0 },
         "meter_period_s": { "type": "number", "exclusiveMinimum": 0 },
         "meter_deadband_db": { "type": "number", "minimum": 0 }
+      }
+    },
+    "alert": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "type", "after_s", "refresh_s"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "type": { "type": "integer", "minimum": 0 },
+        "after_s": { "type": "number", "minimum": 1 },
+        "refresh_s": { "type": "number", "minimum": 5 }
       }
     },
     "sdr": {

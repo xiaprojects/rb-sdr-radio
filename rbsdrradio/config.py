@@ -23,7 +23,7 @@ SHIPPED_PATH = _ROOT / "config" / "rb-sdr-radio.json"
 DEFAULT_PATHS = (Path("/boot/firmware/rb/rb-sdr-radio.json"), SHIPPED_PATH)
 #: Sections added since the first release. install.sh keeps an existing config, so an
 #: upgrade meets one without them, and an invalid config would silence the radio.
-_ADDED_SECTIONS = ("dual", "demod")
+_ADDED_SECTIONS = ("dual", "demod", "alert")
 #: Keys added to existing sections since, filled in for the same reason.
 _ADDED_KEYS = {"dual": ("uninterrupted_s",)}
 
@@ -72,6 +72,9 @@ def _validate(data: dict) -> None:
     if record["max_segment_s"] * 2 * 16_000 > record["max_total_mb"] * 1_000_000:
         raise ConfigError("config['record']['max_segment_s']: one segment would exceed "
                           "max_total_mb")
+    if data["alert"]["after_s"] < data["sdr"]["stall_s"]:
+        # The bridge shows the fault first, and the alert can then name its cause.
+        raise ConfigError("config['alert']['after_s']: must not be below sdr.stall_s")
     dual = data["dual"]
     if dual["fill_samples"] >= dual["dwell_samples"]:
         raise ConfigError("config['dual']['fill_samples']: must be below dwell_samples")

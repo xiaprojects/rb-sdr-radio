@@ -219,6 +219,8 @@ daemon with a message naming it. After changing `record.dir`, also change
 | Key | Default | Meaning |
 |---|---|---|
 | `bridge.ws_url`, `bridge.rest_url` | `192.168.10.1` | where RB-01 is |
+| `alert.url` | `http://192.168.10.1/alert` | where a lost dongle is raised as an RB-01 alert. Empty: none |
+| `alert.type`, `alert.after_s` | 5, 10 | RB-01 event type (5 is "Error on the SDR receiver"), and how long without samples counts as lost. Not below `sdr.stall_s` |
 | `sdr.device_serial`, `sdr.device_index` | unset, 0 | which dongle |
 | `sdr.gain_db`, `sdr.gain_mode` | 32.8, manual | tuner gain, or `agc` (not on an FC0012) |
 | `sdr.ppm` | 0 | frequency correction |
@@ -313,6 +315,7 @@ the radio keeps playing.
 | `ADC is clipping` | gain too high, or a strong nearby transmitter | lower `--gain`, then `sdr.gain_db` |
 | Recordings missing in RB-01 | the list does not show `radio_*` yet | known, TD1 in [docs/tech-debt.md](docs/tech-debt.md); the files are in the folder |
 | Screen still shows a radio that lost power | no keep-alive yet | known, TD2 in [docs/tech-debt.md](docs/tech-debt.md) |
+| RB-01 alert "Airband radio lost its SDR" | a frequency is selected and the dongle gave no samples for 10 s: unplugged, dead, or held by another program | the title names the cause; the alert clears by itself 10 s after samples flow again |
 | `sdrradiofault` 8 | folder missing, read-only or full, or USB storage not mounted | check `record.dir`, the symlink and `ReadWritePaths` |
 
 ## Layout

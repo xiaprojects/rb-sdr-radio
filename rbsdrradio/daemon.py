@@ -9,6 +9,7 @@ import signal
 import aiohttp
 
 from rbsdrradio import __version__
+from rbsdrradio.alert import Alerter, AlertRejected
 from rbsdrradio.audio import AlsaSink
 from rbsdrradio.bridge_client import BridgeClient
 from rbsdrradio.controller import Controller
@@ -51,8 +52,20 @@ async def run(cfg, opener=RtlDevice, stop: asyncio.Event | None = None) -> None:
             async with session.get(url) as response:
                 return await response.text()
 
+        async def post_alert(body: dict) -> dict | None:
+            async with session.post(cfg.alert["url"], json=body) as response:
+                if response.status == 404:
+                    return None                      # RB-01 no longer has that Id
+                if response.status == 400:
+                    raise AlertRejected(await response.text())
+                if response.status >= 400:
+                    raise ConnectionError(f"HTTP {response.status}")
+                return await response.json(content_type=None)
+
         publisher = Publisher(cfg.publish, post)
-        controller = Controller(cfg, reader, audio, recorder, publisher, notify=sd.watchdog)
+        alerter = Alerter(cfg.alert, post_alert) if cfg.alert["url"] else None
+        controller = Controller(cfg, reader, audio, recorder, publisher, notify=sd.watchdog,
+                                alerter=alerter)
         client = BridgeClient(cfg.bridge, controller.apply, fetch_state,
                               on_connect=controller.on_bridge_connected,
                               on_disconnect=controller.on_bridge_disconnected)
@@ -92,7 +105,8 @@ async def run(cfg, opener=RtlDevice, stop: asyncio.Event | None = None) -> None:
 
         tasks = [asyncio.create_task(coro, name=name) for coro, name in
                  ((client.run(), "bridge"), (publisher.run(), "publisher"),
-                  (ticker(), "ticker"), (pump(), "pump"))]
+                  (ticker(), "ticker"), (pump(), "pump"),
+                  *([(alerter.run(), "alert")] if alerter is not None else []))]
         for task in tasks:
             task.add_done_callback(watch)
 
@@ -108,6 +122,8 @@ async def run(cfg, opener=RtlDevice, stop: asyncio.Event | None = None) -> None:
             await asyncio.gather(*tasks, return_exceptions=True)
             controller.shutdown()
             await publisher.send_now(controller.payload())
+            if alerter is not None:
+                await alerter.finish()
             recorder.close()
     if failures:
         raise failures[0]
