@@ -8,6 +8,10 @@ It deliberately copies `handleBridgeFloatSetRequest` and `uibroadcast.go`:
 * a broadcast goes out only when a value changed, and carries the whole map;
 * a new WebSocket client is told nothing until the next change.
 
+It also answers `POST /alert` as `handleAlertPost` does: a body with an `Id` updates
+that alert (404 if unknown, `Id` 0 included), one without raises a new alert of a
+defined `Type` (400 otherwise) and answers `{"Id": n}`.
+
     tools/mock_bridge.py --port 8099
     curl -X POST localhost:8099/bridge/float -d '{"sdrradiofreq":118.7,"sdrradiovolume":50}'
     curl localhost:8099/bridge/float
@@ -29,6 +33,9 @@ from aiohttp import web
 STATE = web.AppKey("state", dict)
 SOCKETS = web.AppKey("sockets", set)
 REJECTED = web.AppKey("rejected", list)
+ALERTS = web.AppKey("alerts", dict)
+#: RB-01's alertsMapping.json has rows 0 to 29.
+ALERT_TYPES = range(30)
 
 
 def _float32(value: float) -> float:
@@ -77,6 +84,33 @@ async def bridge_float(request: web.Request) -> web.Response:
     return web.Response(status=200)
 
 
+async def alert(request: web.Request) -> web.Response:
+    if request.method != "POST":
+        return web.json_response({"Error": "POST only"}, status=405)
+    alerts = request.app[ALERTS]
+    try:
+        body = json.loads(await request.read())
+    except json.JSONDecodeError:
+        body = None
+    if not isinstance(body, dict):
+        return web.json_response({"Error": "the body is not an alert"}, status=400)
+    if "Id" in body:
+        found = alerts.get(body["Id"])
+        if found is None:
+            return web.json_response({"Error": "no alert with this Id"}, status=404)
+        found["Active"] = bool(body.get("Active"))
+        found["Updates"] += 1
+        print(f"  [alert] {body['Id']} active={found['Active']}")
+        return web.json_response({"Id": body["Id"]})
+    if body.get("Type") not in ALERT_TYPES or isinstance(body.get("Type"), bool):
+        return web.json_response({"Error": "Type is not a defined event type"}, status=400)
+    alert_id = max(alerts, default=0) + 1
+    alerts[alert_id] = {"Type": body["Type"], "Title": str(body.get("Title", ""))[:128],
+                        "Active": bool(body.get("Active")), "Updates": 0}
+    print(f"  [alert] raised {alert_id}: {alerts[alert_id]['Title']}")
+    return web.json_response({"Id": alert_id})
+
+
 async def bridge_ws(request: web.Request) -> web.WebSocketResponse:
     ws = web.WebSocketResponse()
     await ws.prepare(request)
@@ -101,9 +135,11 @@ def build_app() -> web.Application:
     app[STATE] = {}
     app[SOCKETS] = set()
     app[REJECTED] = []
+    app[ALERTS] = {}
     app.on_shutdown.append(_close_sockets)
     app.router.add_route("*", "/bridge/float", bridge_float)
     app.router.add_get("/bridge/float/ws", bridge_ws)
+    app.router.add_route("*", "/alert", alert)
     return app
 
 

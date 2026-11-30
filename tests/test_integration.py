@@ -18,7 +18,7 @@ from aiohttp.test_utils import TestServer
 from rbsdrradio import daemon, synth
 from rbsdrradio.dsp import FS_HZ, TUNER_OFFSET_HZ
 from rbsdrradio.sdr import FakeDevice
-from tools.mock_bridge import REJECTED, STATE, build_app
+from tools.mock_bridge import ALERTS, REJECTED, STATE, build_app
 
 
 class Air:
@@ -89,6 +89,7 @@ class Running:
     async def start(self):
         cfg = self.h.cfg.with_overrides(
             bridge={"ws_url": url_ws(self.url), "rest_url": self.url, "ws_grace_s": self.grace},
+            alert={"url": self.url.replace("/bridge/float", "/alert"), "after_s": 1.0},
             audio={"player": self.h.player}, radio={"debounce_ms": 50})
         self.stop = asyncio.Event()
         self.task = asyncio.create_task(daemon.run(cfg, opener=self.air.open, stop=self.stop))
@@ -103,6 +104,10 @@ class Running:
     @property
     def state(self):
         return self.app[STATE]
+
+    @property
+    def alerts(self):
+        return self.app[ALERTS]
 
     def field(self, key):
         return self.state.get(key)
@@ -218,6 +223,55 @@ def test_no_dongle_is_a_status_not_a_crash(harness):
             await until(lambda: r.field("sdrradiostatus") == 1)
             assert r.field("sdrradiofault") == 2
             assert not r.task.done()
+
+    asyncio.run(main())
+
+
+def test_a_dead_dongle_raises_an_rb01_alert_and_a_clean_stop_clears_it(harness):
+    from rbsdrradio.sdr import SdrError
+
+    class NoDongle(Air):
+        def open(self, cfg):
+            raise SdrError("no RTL-SDR device found")
+
+    async def main():
+        async with Running(harness, NoDongle()) as r:
+            await r.post(sdrradiofreq=118.7)
+            await r.start()
+            await until(lambda: len(r.alerts) == 1, timeout=4.0)
+            (alert,) = r.alerts.values()
+            assert alert["Type"] == 5 and alert["Active"]
+            assert "no RTL-SDR device found" in alert["Title"]
+            r.stop.set()
+            await r.task
+            del r.task
+            assert not alert["Active"]
+
+    asyncio.run(main())
+
+
+def test_a_dongle_that_stops_delivering_raises_and_clears_the_alert(harness):
+    class Unplugged(Air):
+        def read(self, n):
+            if not self.on_air:
+                raise OSError("rtlsdr_read_sync -1")
+            return super().read(n)
+
+    air = Unplugged()
+
+    async def main():
+        async with Running(harness, air) as r:
+            await r.post(sdrradiofreq=118.7)
+            await r.start()
+            await until(lambda: r.field("sdrradiostatus") == 4)
+            air.on_air = False
+            await until(lambda: len(r.alerts) == 1, timeout=8.0)
+            (alert,) = r.alerts.values()
+            assert alert["Active"]
+            await until(lambda: r.field("sdrradiofault") == 2)
+            air.on_air = True
+            await until(lambda: not alert["Active"], timeout=12.0)
+            assert len(r.alerts) == 1
 
     asyncio.run(main())
 

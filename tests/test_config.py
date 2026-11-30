@@ -145,3 +145,28 @@ def test_a_bad_dual_section_is_refused(tmp_path, change):
     path = write(tmp_path, lambda d: d["dual"].update(change))
     with pytest.raises(ConfigError, match="dual"):
         load(path)
+
+
+def test_an_older_config_gets_the_alert_section(tmp_path):
+    path = write(tmp_path, lambda d: d.pop("alert"))
+    assert load(path).alert == load(SHIPPED_PATH).alert
+
+
+def test_the_shipped_alert_is_rb01s_sdr_type_on_the_bridge_host():
+    alert = load(SHIPPED_PATH).alert
+    assert alert["type"] == 5                      # EVENT_TYPE_SYSTEM_DANGER_SDR
+    assert alert["url"] == "http://192.168.10.1/alert"
+
+
+def test_an_empty_alert_url_is_valid(tmp_path):
+    path = write(tmp_path, lambda d: d["alert"].update(url=""))
+    assert load(path).alert["url"] == ""
+
+
+@pytest.mark.parametrize("change", [{"url": "192.168.10.1/alert"}, {"type": -1},
+                                    {"type": 5.5}, {"after_s": 2.0}, {"refresh_s": 1},
+                                    {"surprise": 1}])
+def test_a_bad_alert_section_is_refused(tmp_path, change):
+    path = write(tmp_path, lambda d: d["alert"].update(change))
+    with pytest.raises(ConfigError, match="alert"):
+        load(path)

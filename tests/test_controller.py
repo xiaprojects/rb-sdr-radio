@@ -1022,3 +1022,82 @@ def test_the_measured_tuner_runs_without_one(rig, caplog):
     rig.sdr.tuner = "R820T"
     watching(rig)
     assert "measured only" not in caplog.text
+
+
+# -- a lost dongle as an RB-01 alert ----------------------------------------------- #
+
+class FakeAlerter:
+    def __init__(self):
+        self.active = False
+        self.title = ""
+        self.raised = 0
+
+    def set(self, active, title=""):
+        if active and not self.active:
+            self.raised += 1
+            self.title = title
+        self.active = active
+
+
+@pytest.fixture
+def alerted(rig, cfg):
+    rig.alerter = FakeAlerter()
+    rig.c.alerter = rig.alerter
+    return rig
+
+
+def run_with_blocks(rig, seconds, step=0.1):
+    """As `Rig.run`, with a block from the dongle in every tick."""
+    quiet = np.zeros(BLOCK, dtype=np.complex64)
+    for _ in range(int(round(seconds / step))):
+        rig.clock.advance(step)
+        rig.sdr.last_block_at = rig.clock()
+        rig.c.push(quiet)
+        rig.c.tick()
+
+
+def test_a_missing_dongle_raises_an_alert_naming_the_cause(alerted, cfg):
+    alerted.sdr.fail = SdrError("no RTL-SDR device found")
+    alerted.c.set_frequency(118.7)
+    alerted.run(cfg.alert["after_s"])
+    assert not alerted.alerter.active
+    alerted.run(0.5)
+    assert alerted.alerter.active and alerted.alerter.raised == 1
+    assert alerted.alerter.title == "Airband radio lost its SDR: no RTL-SDR device found"
+
+
+def test_a_working_dongle_raises_nothing(alerted, cfg):
+    alerted.c.set_frequency(118.7)
+    run_with_blocks(alerted, cfg.alert["after_s"] * 3)
+    assert alerted.c.state is State.LISTENING
+    assert alerted.alerter.raised == 0
+
+
+def test_a_dongle_that_stops_delivering_raises_once_through_the_retries(alerted, cfg):
+    """Each retry reopens it and goes back to LISTENING for stall_s: still lost."""
+    alerted.c.set_frequency(118.7)
+    run_with_blocks(alerted, 1.0)
+    alerted.sdr.streaming = False
+    alerted.run(cfg.alert["after_s"] * 4)
+    assert alerted.alerter.active and alerted.alerter.raised == 1
+    assert "no samples for" in alerted.alerter.title
+
+
+def test_the_alert_clears_when_blocks_flow_again(alerted, cfg):
+    alerted.sdr.fail = SdrError("busy")
+    alerted.c.set_frequency(118.7)
+    alerted.run(cfg.alert["after_s"] + 0.5)
+    alerted.sdr.fail = None
+    run_with_blocks(alerted, cfg.sdr["retry_s"] + cfg.alert["after_s"] + 0.5)
+    assert alerted.c.state is State.LISTENING
+    assert not alerted.alerter.active
+
+
+@pytest.mark.parametrize("off", [lambda c: c.set_frequency(0), lambda c: c.shutdown()])
+def test_switching_off_or_stopping_clears_the_alert(alerted, cfg, off):
+    alerted.sdr.fail = SdrError("busy")
+    alerted.c.set_frequency(118.7)
+    alerted.run(cfg.alert["after_s"] + 0.5)
+    off(alerted.c)
+    alerted.run(0.5)
+    assert not alerted.alerter.active
