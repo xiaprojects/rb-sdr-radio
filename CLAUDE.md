@@ -3,7 +3,8 @@
 Airband AM receiver for RB-Avionics, from the VOR band up: RTL-SDR in, ALSA and WAV out,
 driven by RB-01's float bridge. `README.md` is for builders, `docs/RB-SDR-RADIO-IF-v1.1.md` is the contract
 with RB-01, whose radio screen is developed in a separate session, and `docs/tech-debt.md`
-holds what is known and deferred. Sibling projects are in `../`: `rb-vor` (the pattern this
+holds what is known and deferred. `docs/development-process.md` is how every change goes
+to GitHub: issue first, then one commit per step. Sibling projects are in `../`: `rb-vor` (the pattern this
 follows), `roastbeef` (RB-01), `rbvoice`.
 
 ## Commands
