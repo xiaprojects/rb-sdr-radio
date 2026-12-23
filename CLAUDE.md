@@ -4,7 +4,8 @@ Airband AM receiver for RB-Avionics, from the VOR band up: RTL-SDR in, ALSA and 
 driven by RB-01's float bridge. `README.md` is for builders, `docs/RB-SDR-RADIO-IF-v1.1.md` is the contract
 with RB-01, whose radio screen is developed in a separate session, and `docs/tech-debt.md`
 holds what is known and deferred. `docs/development-process.md` is how every change goes
-to GitHub: issue first, then one commit per step. Sibling projects are in `../`: `rb-vor` (the pattern this
+to GitHub: issue first, then one commit per step. Project skills in `.claude/skills`: `rb-change`
+(that process), `field-test` (flight and hangar data), `bench-test` (a real dongle here). Sibling projects are in `../`: `rb-vor` (the pattern this
 follows), `roastbeef` (RB-01), `rbvoice`.
 
 ## Commands
@@ -124,8 +125,9 @@ python3 -m rbsdrradio self-test
 ## Not yet verified on hardware
 
 One real R820T has been run, a Nooelec NESDR Nano 3, indoors on a PC: FM received, sense
-normal, an AM carrier received on 124.200 MHz, voice not confirmed. No FC0012 has been
-connected. See the table at the end of `README.md`. Still open: whether the FC0012 needs
+normal, an AM carrier received on 124.200 MHz, voice not confirmed. The FC0012 has flown in the aircraft since 2026-11-14 at 19.2 dB
+(journals in `../roastbeef/test-data/<date>/<date>.txt`), but only the 11-14 recordings
+have been analysed and the README table still says no. See the table at the end of `README.md`. Still open: whether the FC0012 needs
 `swap_iq` (rb-vor O21, `test-fm` reports it), real sensitivity, and whether the default
 squelch of 10 dB suits a real cockpit. Indoors it stayed shut on real AM, which is one site
 and no reason to change it yet. On 2026-11-08 the RB-01 in a hangar, with its antenna,
