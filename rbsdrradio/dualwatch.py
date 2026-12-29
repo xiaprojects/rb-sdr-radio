@@ -9,7 +9,7 @@ The rules, which are the point of the module:
 * The primary always wins. It is never left while locked.
 * From the secondary it looks back at the primary every `lookback_s` once the squelch
   has shut, during the hold. A transmission is not interrupted: each look is a hop
-  away and back, heard as a pop (Stefano's call, 2026-11-10, after the first flight
+  away and back, heard as a pop (the owner's call, 2026-11-10, after the first flight
   tests). Only one that lasts `uninterrupted_s` is looked past every `lookback_s`, so
   a secondary that never stops, an ATIS, still cannot shut the primary out, which it
   did 94 % of the time in the study's model.

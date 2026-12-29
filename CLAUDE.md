@@ -76,7 +76,7 @@ python3 -m rbsdrradio self-test
   the channel than beside it; the carrier reads 0 there. It also found that 3 dB of
   hysteresis under 3 dB could never shut, since S/N never reads below 0: hysteresis is
   now at most half the threshold. Costs about 0.2 ms more per block.
-- **Dual watch does not interrupt a transmission on the secondary.** Stefano's call,
+- **Dual watch does not interrupt a transmission on the secondary.** The owner's call,
   2026-11-10: each look back was a pop every second in the call. Looks happen in the hold,
   or once a transmission outlasts `dual.uninterrupted_s` (30 s), so an ATIS still cannot
   shut the primary out for good. The study's rule of looking back throughout is amended.
@@ -95,7 +95,7 @@ python3 -m rbsdrradio self-test
   way: `Controller.watch` is None, and a test pins that the reader never resets its buffer.
 - **`dualwatch.py` decides and the controller moves the tuner.** Pure and clock-injected, so
   the study's table in section 3.2 runs without a radio.
-- **An FC0012 runs dual watch unmeasured, with a log warning.** Stefano's call, 2026-11-06:
+- **An FC0012 runs dual watch unmeasured, with a log warning.** The owner's call, 2026-11-06:
   the aircraft has one, and the study's figures for it remain estimates.
 - **Voice band 300 to 2700 Hz, eighth-order elliptic.** The third-order 300-3400 Hz
   filter let hiss through to 6 kHz on the hangar recordings of 2026-11-08. COM receivers
